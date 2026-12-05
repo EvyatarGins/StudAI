@@ -20,18 +20,45 @@ export const GeneratedPlanSchema = z.object({
 export type GeneratedPlan = z.infer<typeof GeneratedPlanSchema>;
 
 export const InsightsSchema = z.object({
-  classSummary: z.string(),
-  commonStickingPoints: z.array(
+  /** 1. How the students did, and which students to look at specifically. */
+  howTheyDid: z.object({
+    summary: z.string().describe("2-4 sentences: how the class did overall, with the numbers that matter."),
+    watchList: z
+      .array(
+        z.object({
+          sessionId: z.string(),
+          studentName: z.string(),
+          reason: z.string().describe("Why this student needs a specific look (concrete, one sentence)."),
+        }),
+      )
+      .describe("Students to look at specifically (struggling, over-reliant on the AI, or unusually strong). Can be empty."),
+  }),
+  /** 2. Major mistakes, and what the class did well. */
+  majorMistakes: z.array(
     z.object({
       stepId: z.string().nullable(),
-      description: z.string(),
+      description: z.string().describe("The misconception or error, concretely."),
       studentCount: z.number().int(),
     }),
   ),
-  aiLiteracyObservations: z
-    .string()
-    .describe("How well the class formulated questions to the AI tutor, with concrete patterns observed."),
-  recommendations: z.array(z.string()).describe("Concrete actions for the teacher's next lesson."),
+  wentWell: z.array(
+    z.object({
+      stepId: z.string().nullable(),
+      description: z.string().describe("What students did well, concretely."),
+      studentCount: z.number().int(),
+    }),
+  ),
+  /** 3. Suggestions for the next lessons. */
+  suggestions: z.array(
+    z.object({
+      venue: z
+        .enum(["in_class", "studai"])
+        .describe("in_class = something the teacher does in the room; studai = a change to the StudAI lesson or tutor."),
+      suggestion: z.string(),
+      basedOn: z.string().describe("Which mistake or success this comes from."),
+    }),
+  ),
+  /** Per-student rows for the table. */
   students: z.array(
     z.object({
       sessionId: z.string(),

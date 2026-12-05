@@ -131,12 +131,21 @@ export interface StudentInsight {
   needsFollowUp: boolean;
 }
 
+export interface InsightItem {
+  stepId: string | null;
+  description: string;
+  studentCount: number;
+}
+
 export interface LessonInsights {
   generatedAt: string;
-  classSummary: string;
-  commonStickingPoints: Array<{ stepId: string | null; description: string; studentCount: number }>;
-  aiLiteracyObservations: string;
-  recommendations: string[];
+  howTheyDid: {
+    summary: string;
+    watchList: Array<{ sessionId: string; studentName: string; reason: string }>;
+  };
+  majorMistakes: InsightItem[];
+  wentWell: InsightItem[];
+  suggestions: Array<{ venue: "in_class" | "studai"; suggestion: string; basedOn: string }>;
   students: StudentInsight[];
 }
 

@@ -122,6 +122,24 @@ export function saveSession(session: StudentSession): Promise<StudentSession> {
   });
 }
 
+/** Removes every student session of a lesson and its stale AI insights. Returns how many were removed. */
+export function clearLessonResponses(lessonId: string): Promise<number> {
+  return mutate((db) => {
+    let removed = 0;
+    for (const [id, s] of Object.entries(db.sessions)) {
+      if (s.lessonId !== lessonId) continue;
+      delete db.sessions[id];
+      removed++;
+    }
+    const lesson = db.lessons[lessonId];
+    if (lesson) {
+      delete lesson.insights;
+      lesson.updatedAt = new Date().toISOString();
+    }
+    return removed;
+  });
+}
+
 export function updateSession(
   id: string,
   patch: (s: StudentSession) => void,
