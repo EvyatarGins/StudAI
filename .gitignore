@@ -6,4 +6,4 @@ data/
 *.tsbuildinfo
 next-env.d.ts
 .claude/settings.local.json
-/ai_team_meetings_summary.docx
+docs/ai_team_meetings_summary.docx

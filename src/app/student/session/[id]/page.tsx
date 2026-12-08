@@ -1,7 +1,8 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChatPanel } from "@/components/ChatPanel";
+import { Splitter } from "@/components/Splitter";
 import { SlideViewer } from "@/components/SlideViewer";
 import { SlideDeck } from "@/components/SlideDeck";
 import { FractionMix } from "@/components/FractionMix";
@@ -9,12 +10,22 @@ import { EvidenceBoard } from "@/components/EvidenceBoard";
 import type { EvidenceBoardData, FractionMixData } from "@/lib/interactive";
 import type { StudentLesson, StudentSession } from "@/lib/types";
 
+const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
+
 export default function StudentLessonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [lesson, setLesson] = useState<StudentLesson | null>(null);
   const [session, setSession] = useState<StudentSession | null>(null);
   const [answer, setAnswer] = useState("");
   const [saving, setSaving] = useState(false);
+  const [tutorCollapsed, setTutorCollapsed] = useState(false);
+  // Panel sizes set by dragging the dividers. infoH null = default split (flex 1 : 1).
+  const [tutorW, setTutorW] = useState(380);
+  const [infoH, setInfoH] = useState<number | null>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const infoRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef({ tutorW: 380, infoH: 0 });
 
   useEffect(() => {
     fetch(`/api/sessions/${id}`).then(async (r) => {
@@ -33,6 +44,7 @@ export default function StudentLessonPage({ params }: { params: Promise<{ id: st
 
   if (!lesson || !session) return <main className="container">Loading…</main>;
 
+  const hasInfo = Boolean(lesson.slides || lesson.hasPdf);
   const idx = Math.max(0, lesson.plan.findIndex((s) => s.id === session.currentStepId));
   const step = lesson.plan[idx];
   const isInteractive = Boolean(step?.interactive);
@@ -65,8 +77,12 @@ export default function StudentLessonPage({ params }: { params: Promise<{ id: st
   }
 
   return (
-    <div className="lesson-layout">
-      <main className="lesson-main">
+    <div
+      ref={layoutRef}
+      className={`lesson-layout${tutorCollapsed ? " tutor-collapsed" : ""}`}
+      style={{ "--tutor-w": `${tutorW}px` } as CSSProperties}
+    >
+      <main ref={mainRef} className="lesson-main">
         <div className="row">
           <h2 style={{ margin: 0 }}>{lesson.title}</h2>
           <span className="spacer" />
@@ -86,14 +102,37 @@ export default function StudentLessonPage({ params }: { params: Promise<{ id: st
           ))}
         </nav>
 
-        {lesson.slides ? (
-          <SlideDeck slides={lesson.slides} page={step?.slidePage ?? null} />
-        ) : (
-          lesson.hasPdf && <SlideViewer lessonId={lesson.id} page={step?.slidePage ?? null} />
+        {hasInfo && (
+          <div
+            ref={infoRef}
+            className="lesson-pane lesson-pane-info"
+            style={infoH !== null ? { flex: `0 0 ${infoH}px` } : undefined}
+          >
+            {lesson.slides ? (
+              <SlideDeck slides={lesson.slides} page={step?.slidePage ?? null} />
+            ) : (
+              <SlideViewer lessonId={lesson.id} page={step?.slidePage ?? null} />
+            )}
+          </div>
+        )}
+
+        {hasInfo && step && (
+          <Splitter
+            axis="y"
+            label="Drag to resize Info and Answer"
+            onStart={() => {
+              dragStart.current.infoH = infoRef.current?.getBoundingClientRect().height ?? 0;
+            }}
+            onMove={(d) => {
+              // Leave room for the header, step buttons and a usable Answer area.
+              const max = (mainRef.current?.clientHeight ?? 0) - 240;
+              setInfoH(clamp(dragStart.current.infoH + d, 120, Math.max(120, max)));
+            }}
+          />
         )}
 
         {step && (
-          <section className="card stack">
+          <section className="card stack lesson-pane lesson-pane-answer">
             <div className="row">
               <span className="badge">{step.kind}</span>
               <h3 style={{ margin: 0 }}>
@@ -149,7 +188,28 @@ export default function StudentLessonPage({ params }: { params: Promise<{ id: st
         )}
       </main>
 
-      <ChatPanel sessionId={id} stepId={step?.id ?? ""} initial={session.chat} disabled={Boolean(session.completedAt)} />
+      {!tutorCollapsed && (
+        <Splitter
+          axis="x"
+          label="Drag to resize AI Tutor"
+          className="splitter-tutor"
+          onStart={() => {
+            dragStart.current.tutorW = tutorW;
+          }}
+          onMove={(d) => {
+            // Dragging left (negative delta) widens the tutor.
+            setTutorW(clamp(dragStart.current.tutorW - d, 260, Math.min(720, window.innerWidth * 0.6)));
+          }}
+        />
+      )}
+      <ChatPanel
+        sessionId={id}
+        stepId={step?.id ?? ""}
+        initial={session.chat}
+        disabled={Boolean(session.completedAt)}
+        collapsed={tutorCollapsed}
+        onToggleCollapsed={() => setTutorCollapsed((c) => !c)}
+      />
     </div>
   );
 }
